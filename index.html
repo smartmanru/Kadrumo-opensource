@@ -1,0 +1,40 @@
+<!doctype html><html lang="ru"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kadrumo · Моя библиотека</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:980px;padding:4vw;color:#f9f7ee;background:radial-gradient(ellipse at 80% 0,#223930,transparent 65%) #101414;min-height:100vh;font:17px system-ui}
+header{display:flex;justify-content:space-between;align-items:center;font-size:26px;font-weight:800;letter-spacing:-1px}b{color:#c2f887}main{margin:12vh auto;width:min(100%,480px)}h1{font-size:clamp(34px,6vw,50px);letter-spacing:-2px;line-height:1.04}p{color:#b0bbb7}input,button,li{border-radius:14px;padding:15px 20px;font:inherit;border:1px solid #394640;background:#202927;color:inherit}input{width:100%;margin-bottom:14px}button{cursor:pointer;font-weight:600}button:first-of-type{background:#c2f887;color:#132315}button:hover{filter:brightness(1.15)}ul{padding:0;list-style:none}li{margin:9px 0;overflow-wrap:anywhere}#notice{color:#ffcb98}
+</style>
+<header><span><b>◩</b> Kadrumo</span><button hidden id="exit">Выйти</button></header>
+<main><form id="auth"><h1>Ваши фильмы<br>под рукой<b>.</b></h1><p>Войдите, чтобы открыть библиотеку с телефона.</p>
+<input required type=email placeholder="Электронная почта" autocomplete=username>
+<input required type=password minlength=10 maxlength=128 placeholder="Пароль · от 10 символов" autocomplete=current-password>
+<button value="login">Войти</button> <button value="register">Регистрация</button></form>
+<form id="films" hidden><h1>Хочу посмотреть<b>.</b></h1><input required maxlength=150 placeholder="Название фильма или сериала"><button>Добавить</button> <button type=button id="refresh">Обновить</button><ul></ul></form>
+<p id="notice" role=status></p></main>
+<script>
+const $=s=>document.querySelector(s), auth=$('#auth'), films=$('#films'), quit=$('#exit')
+let token=sessionStorage.token
+async function api(path,method='GET',body){
+ $('#notice').textContent=''
+ try{
+ const res=await fetch('/v1/'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)})
+ if(res.status===401)clearSession()
+ if(!res.ok)throw Error(({401:'Проверьте данные и войдите снова',409:'Почта уже зарегистрирована',422:'Проверьте введённые данные'})[res.status]||'Ошибка сервера')
+ return await res.json()
+ }catch(e){$('#notice').textContent=e.message;return null}
+}
+function clearSession(){sessionStorage.removeItem('token');token=null;films.hidden=quit.hidden=true;auth.hidden=false;$('ul').replaceChildren();films.reset()}
+async function show(data){
+ const current=token
+ data=data||await api('library')
+ if(!data||!current||current!==token)return
+ auth.hidden=true;films.hidden=quit.hidden=false
+ $('ul').replaceChildren(...data.titles.map(title=>{const el=document.createElement('li');el.textContent=title;return el}))
+ $('#notice').textContent=data.titles.length?'':'Добавьте первый фильм или обновите список после синхронизации.'
+}
+auth.onsubmit=async e=>{e.preventDefault();const data=await api(e.submitter.value,'POST',{email:auth[0].value,password:auth[1].value});if(data){token=sessionStorage.token=data.token;auth.reset();show()}}
+films.onsubmit=async e=>{e.preventDefault();const current=token,data=await api('library','PUT',{title:films[0].value});if(data&&current===token){films.reset();show(data)}}
+$('#refresh').onclick=()=>show()
+quit.onclick=()=>{api('logout','POST');clearSession()}
+if(token)show()
+</script></html>
